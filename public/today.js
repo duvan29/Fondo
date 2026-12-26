@@ -1,0 +1,198 @@
+import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from './preact.js';
+import { add, between, cap, clock, dayMonth, KIND, longDate, monday, num, weekday, WEEKDAYS } from './data.js';
+import { Profile, Ring, Rings, Spark } from './charts.js';
+import { setCheck } from './store.js';
+import { Sheet } from './sheet.js';
+import { Icon } from './icons.js';
+
+export const Check = ({ on, cls = '' }) => html`<span class="check ${cls} ${on ? 'on' : ''}" aria-hidden="true">
+  <svg viewBox="0 0 24 24"><path d="M6.500 12.500l3.800 3.800 7.700-8.300" pathLength="1" /></svg></span>`;
+
+const color = (d) => (d?.t === 'carrera' ? 'run' : 'gym');
+/** "6 km duros: 20 min fuerte controlado" -> "20 min fuerte controlado" (the km go in the big number). */
+const shortTitle = (d) => cap(d.titulo.replace(/^[\d,]+ km( duros)?:?\s*/, ''));
+const minutes = (d) => Math.round(d.perfil.reduce((s, b) => s + b[0], 0) / 5) * 5;
+
+function WeekStrip({ m, day, setDay }) {
+  const box = useRef();
+  const first = monday(m.plan.dias[0].f);
+  const count = Math.floor(between(first, m.plan.dias.at(-1).f) / 7) + 1;
+  const index = Math.max(0, Math.min(count - 1, Math.floor(between(first, day) / 7)));
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    el.scrollTo({ left: index * el.clientWidth, behavior: mounted.current ? 'smooth' : 'instant' });
+    mounted.current = true;
+  }, [index]);
+  return html`<div class="strip" ref=${box}>
+    ${Array.from({ length: count }, (_, w) => html`<div class="week" key=${w}>
+      ${WEEKDAYS.map((name, i) => {
+        const f = add(first, w * 7 + i), d = m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
+        const what = d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : 'descanso';
+        return html`<button class="day ${f === day ? 'sel' : ''} ${f === m.today ? 'today' : ''}" aria-pressed=${f === day}
+          aria-label=${`${longDate(f)}, ${what}${p === 1 ? ', hecho' : ''}`} onClick=${() => setDay(f)}>
+          <span>${name[0].toUpperCase()}</span>
+          <span class="day-ring">${d || extra ? html`<${Ring} value=${p} cls=${extra ? 'run' : color(d)} />` : html`<i class="rest-dot"></i>`}<b>${+f.slice(8)}</b></span>
+        </button>`;
+      })}
+    </div>`)}
+  </div>`;
+}
+
+const Stat = ({ v, u, l }) => html`<div class="stat"><b class="display">${v}${u && html`<small>${u}</small>`}</b><span>${l}</span></div>`;
+
+const RunStats = ({ run }) => html`<span class="stats"><${Stat} v=${clock(run.s)} l="Tiempo" /><${Stat} v=${clock(run.r)} l="Ritmo por km" />${run.cad && html`<${Stat} v=${num(run.cad, 0)} l="Pasos por min" />`}</span>`;
+
+function DoneButton({ on, label, onClick }) {
+  return html`<button class="cta ink ${on ? 'done' : ''}" aria-pressed=${on} onClick=${onClick}>
+    <${Check} on=${on} cls="ink" />${on ? 'Hecho' : label}</button>`;
+}
+
+function Hero({ m, day, open }) {
+  const d = m.days.get(day);
+  const run = m.realRun(day);
+  if (!d && run) return html`<section class="card hero run">
+    <div class="hero-tap">
+      <span class="hero-kind">Carrera libre</span>
+      <span class="display hero-num">${num(run.km)}<small>km</small></span>
+      <${RunStats} run=${run} />
+    </div>
+    <p class="from-watch"><${Check} on cls="ink" />Ya cuenta en tu semana</p>
+  </section>`;
+  if (!d) {
+    const next = m.nextTraining(day);
+    return html`<section class="card hero rest">
+      <p class="hero-kind">Descanso</p>
+      <p class="display hero-word">Recarga</p>
+      <p>Hoy el trabajo es dormir y comer bien.${next ? ` Sigue ${WEEKDAYS[weekday(next.f)]}: ${next.t === 'carrera' ? next.titulo : `fuerza, ${next.titulo}`}.` : ''}</p>
+    </section>`;
+  }
+  const future = day > m.today;
+  if (d.t === 'fuerza') {
+    const n = d.ej.filter((_, i) => m.val(`${day}/fuerza/${i}`)).length;
+    return html`<section class="card hero gym">
+      <button class="hero-tap" onClick=${open} aria-label=${`Abrir fuerza: ${d.titulo}`}>
+        <span class="hero-kind">Fuerza</span>
+        <span class="display hero-num">${n}<small>de ${d.ej.length}</small></span>
+        <span class="hero-title">${cap(d.titulo)}</span>
+        <span class="pips" aria-hidden="true">${d.ej.map((_, i) => html`<i class=${m.val(`${day}/fuerza/${i}`) ? 'on' : ''}></i>`)}</span>
+      </button>
+      ${!future && html`<button class="cta ink" onClick=${open}>${n === d.ej.length ? 'Ver ejercicios' : n ? 'Seguir' : 'Empezar'}</button>`}
+    </section>`;
+  }
+  const done = m.progress(day) === 1;
+  return html`<section class="card hero run">
+    <button class="hero-tap" onClick=${open} aria-label=${`Abrir ${d.titulo}`}>
+      <span class="hero-kind">${KIND[d.sub]}</span>
+      <span class="display hero-num">${num(run?.km ?? d.km)}<small>km</small></span>
+      <span class="hero-title">${shortTitle(d)}</span>
+      ${run ? html`<${RunStats} run=${run} />`
+        : html`<${Profile} blocks=${d.perfil} /><span class="hero-foot"><span>Unos ${minutes(d)} min</span><span>${d.pasos.length > 1 ? `${d.pasos.length} partes` : d.pasos[0]?.r + ' por km'}</span></span>`}
+    </button>
+    ${run ? html`<p class="from-watch"><${Check} on cls="ink" />Llegó de tu Garmin</p>`
+      : !future && html`<${DoneButton} on=${done} label="Marcar hecho" onClick=${() => setCheck(`${day}/carrera`, !done)} />`}
+  </section>`;
+}
+
+const EFFORT = ['', 'Muy fácil', 'Muy fácil', 'Fácil', 'Cómodo', 'Algo duro', 'Duro', 'Muy duro', 'Muy duro', 'Casi al límite', 'Al límite'];
+
+function Feedback({ m, day }) {
+  const e = m.val(`${day}/esfuerzo`) || 0;
+  const [note, setNote] = useState(m.val(`${day}/nota`) || '');
+  const saved = useRef(note);
+  const save = () => { if (note.trim() !== saved.current) { saved.current = note.trim(); setCheck(`${day}/nota`, note.trim()); } };
+  const latest = useRef(save); latest.current = save;
+  useEffect(() => () => latest.current(), []);
+  return html`<section class="block"><h3>¿Qué tan duro se sintió?</h3>
+    <div class="effort" role="radiogroup" aria-label="Esfuerzo del 1 al 10">
+      ${Array.from({ length: 10 }, (_, i) => i + 1).map((n) => html`<button role="radio" aria-checked=${n === e} aria-label=${`${n}, ${EFFORT[n]}`} class=${n <= e ? 'on' : ''}
+        onClick=${() => setCheck(`${day}/esfuerzo`, n === e ? 0 : n)}><i style=${{ height: `${22 + n * 7.8}%` }}></i><span>${n}</span></button>`)}
+    </div>
+    <p class="muted effort-word" aria-live="polite">${e ? EFFORT[e] : 'Toca un número. Con esto ajusto la semana siguiente.'}</p>
+    <label class="note"><span>Nota para el coach</span>
+      <textarea rows="2" maxlength="500" value=${note} placeholder="Cómo te sentiste, clima, molestias" onInput=${(ev) => setNote(ev.target.value)} onBlur=${save}></textarea></label>
+  </section>`;
+}
+
+export function Laps({ run }) {
+  const laps = (run.v ?? []).filter(([km]) => km >= 0.2);
+  if (laps.length < 2) return null;
+  const slow = Math.max(...laps.map((l) => l[1])), fast = Math.min(...laps.map((l) => l[1]));
+  return html`<section class="block"><h3>Kilómetro a kilómetro</h3>
+    <ol class="laps">${laps.map(([km, r], i) => html`<li><span>${km >= 0.95 && km <= 1.05 ? i + 1 : num(km, 2)}</span>
+      <i><b style=${{ width: `${45 + 55 * ((slow - r) / (slow - fast || 1))}%` }}></b></i><span>${clock(r)}</span></li>`)}</ol>
+    <p class="muted">La barra más larga es el tramo más rápido.</p></section>`;
+}
+
+function RunSheet({ m, day, onClose }) {
+  const d = m.days.get(day), run = m.realRun(day);
+  return html`<${Sheet} title=${d.sub === 'carrera' ? d.titulo : `${num(d.km)} km, ${KIND[d.sub].toLowerCase()}`} sub=${cap(longDate(day))} onClose=${onClose}>
+    ${run && html`<div class="stats sheet-stats"><${Stat} v=${num(run.km, 2)} u="km" l="Distancia" /><${Stat} v=${clock(run.s)} l="Tiempo" /><${Stat} v=${clock(run.r)} l="Ritmo por km" /></div>`}
+    <section class="block"><h3>Antes</h3><p>${cap(d.antes)}</p></section>
+    <section class="block"><h3>El entrenamiento</h3>
+      <ol class="steps">${d.pasos.map((s) => html`<li><i class="z z${s.z}"></i><div><b>${s.n}</b><span>${cap(s.t)}</span>${s.d && html`<span class="muted">${cap(s.d)}</span>`}</div>
+        ${s.r && html`<div class="step-pace"><b>${s.r}</b><span class="muted">por km</span></div>`}</li>`)}</ol>
+      ${d.nota && html`<p class="muted">${cap(d.nota)}</p>`}${d.agua && html`<p class="muted">Lleva agua.</p>`}</section>
+    <section class="block"><h3>Después</h3><p>${cap(d.despues)}</p></section>
+    ${run && html`<${Laps} run=${run} />`}
+    ${day <= m.today && html`<${Feedback} m=${m} day=${day} />`}
+  </${Sheet}>`;
+}
+
+function GymSheet({ m, day, onClose }) {
+  const d = m.days.get(day);
+  return html`<${Sheet} title="Fuerza" sub=${`${cap(d.titulo)}, ${longDate(day)}`} onClose=${onClose}>
+    <ul class="list moves">${d.ej.map((e, i) => {
+      const id = `${day}/fuerza/${i}`, on = !!m.val(id);
+      return html`<li><button class="row" role="checkbox" aria-checked=${on} disabled=${day > m.today} onClick=${() => setCheck(id, !on)}>
+        <${Check} on=${on} cls="gym" /><span class="row-main"><b>${e.n}</b><span class="muted">${e.c}</span></span>
+        <span class="sets display">${e.s ? html`${e.s}<small>x</small>` : ''}${e.r}</span></button></li>`;
+    })}</ul>
+    ${day <= m.today && html`<${Feedback} m=${m} day=${day} />`}
+  </${Sheet}>`;
+}
+
+function RingsCard({ m, day }) {
+  const r = m.rings(day), n = m.weekNumber(day);
+  const pct = ([a, b]) => (b ? a / b : 0);
+  const rows = [['Correr', 'run', `${num(r.km[0])}`, `${num(r.km[1])} km`], ['Fuerza', 'gym', r.strength[0], r.strength[1]], ['Comidas', 'food', r.meals[0], r.meals[1]]];
+  return html`<section class="card rings-card"><header><h2>${monday(day) === monday(m.today) ? 'Esta semana' : `Semana ${n}`}</h2><p class="muted">${n > 0 ? `${n} de 30` : 'Arranque'}</p></header>
+    <div class="rings-row"><${Rings} label=${rows.map((x) => `${x[0]} ${x[2]} de ${x[3]}`).join(', ')} values=${[[pct(r.km), 'run'], [pct(r.strength), 'gym'], [pct(r.meals), 'food']]} />
+      <dl>${rows.map(([l, c, a, b]) => html`<div><dt><i class="key ${c}"></i>${l}</dt><dd class="display">${a}<small>/${b}</small></dd></div>`)}</dl></div>
+  </section>`;
+}
+
+function Tiles({ m, go }) {
+  const menu = m.menu(m.today), next = menu?.meals.find((x) => !x.done);
+  const left = between(m.today, m.race.f), vo2 = m.garmin?.vo2 ?? [];
+  const weeks = Array.from({ length: 6 }, (_, i) => add(monday(m.today), (i - 5) * 7)).map((f) => m.realKm(f));
+  const top = Math.max(...weeks, 1);
+  return html`<div class="bento">
+    <button class="card tile race" onClick=${() => go('progreso')}><h2><${Icon} n="flag" size=${18} />Para la media</h2><p class="display tile-num">${left}<small>${left === 1 ? 'día' : 'días'}</small></p><p class="muted">${dayMonth(m.race.f)}</p></button>
+    <button class="card tile" onClick=${() => go('comida')}><h2><${Icon} n="food" size=${18} cls="food" />${next ? next.n : 'Comidas'}</h2>
+      <p class="tile-text">${next ? next.plato || cap(next.que) : menu ? 'Listo por hoy' : 'Empieza el domingo'}</p>
+      ${menu && html`<p class="muted">${menu.meals.filter((x) => x.done).length} de ${menu.meals.length} hoy</p>`}</button>
+    <button class="card tile" onClick=${() => go('progreso')}><h2><${Icon} n="road" size=${18} cls="run" />Kilómetros</h2><p class="display tile-num">${num(weeks.at(-1))}<small>km</small></p>
+      <span class="minibars" aria-hidden="true">${weeks.map((v, i) => html`<i class=${i === 5 ? 'on' : ''} style=${{ height: `${Math.max(6, (v / top) * 100)}%` }}></i>`)}</span></button>
+    <button class="card tile" onClick=${() => go('progreso')}><h2><${Icon} n="heart" size=${18} cls="run" />VO2 máx</h2><p class="display tile-num">${vo2.length ? num(vo2.at(-1).v) : '–'}</p>
+      ${vo2.length > 2 ? html`<${Spark} values=${vo2.map((x) => x.v)} />` : html`<p class="muted">${vo2.length ? `Medido el ${dayMonth(vo2.at(-1).f)}` : 'Aún sin datos'}</p>`}</button>
+  </div>`;
+}
+
+export function Today({ m, state, day, setDay, go }) {
+  const [open, setOpen] = useState(false);
+  const d = m.days.get(day);
+  const gap = between(m.today, day);
+  const title = { '-1': 'Ayer', 0: 'Hoy', 1: 'Mañana' }[gap] ?? cap(WEEKDAYS[weekday(day)]);
+  const phase = m.phase(m.weekNumber(day));
+  const strip = useMemo(() => html`<${WeekStrip} m=${m} day=${day} setDay=${setDay} />`, [m, day]);
+  return html`
+    <header class="top"><div><p class="muted">${cap(longDate(day))}</p><h1>${title}</h1></div>
+      ${gap !== 0 && html`<button class="pill" onClick=${() => setDay(null)}>Volver a hoy</button>`}</header>
+    ${strip}
+    <${Hero} key=${day} m=${m} day=${day} open=${() => setOpen(true)} />
+    <${RingsCard} m=${m} day=${day} />
+    <${Tiles} m=${m} go=${go} />
+    <section class="card phase"><h2>Fase: ${phase.nombre}</h2><p class="muted">${phase.texto}</p></section>
+    ${open && d && html`<${d.t === 'carrera' ? RunSheet : GymSheet} m=${m} day=${day} onClose=${() => setOpen(false)} />`}`;
+}
