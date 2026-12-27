@@ -39,6 +39,19 @@ function TabBar({ tab, onTab }) {
   </nav>`;
 }
 
+// Same drawing as icons/logo.svg, without the black square: the two zeros are running tracks.
+const Lane = ({ x }) => html`<g transform=${`translate(${x} 0)`}>
+  <rect class="lane" x="24" y="24" width="80" height="202" rx="40" stroke-width="48" />
+  <rect class="lane-line" x="24" y="24" width="80" height="202" rx="40" stroke-width="10" />
+</g>`;
+const Logo = () => html`<svg class="logo" viewBox="-54 0 532 250" fill="none" role="img" aria-label="2600">
+  <g transform="skewX(-12)">
+    <path stroke="currentColor" stroke-width="36" d="M18 67.5V50Q18 18 50 18Q82 18 82 50V85Q82 107.5 72 125L18 200V232H100" />
+    <path transform="translate(110 0)" stroke="currentColor" stroke-width="36" d="M82 67.5V50Q82 18 50 18Q18 18 18 50V200Q18 232 50 232Q82 232 82 200V144.5Q82 112.5 50 112.5H18" />
+    <${Lane} x=${220} /><${Lane} x=${358} />
+  </g>
+</svg>`;
+
 function Login() {
   const [code, setCode] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const submit = async (e) => {
@@ -49,8 +62,7 @@ function Login() {
     setBusy(false);
   };
   return html`<main class="gate">
-    <p class="display gate-title">21K</p>
-    <h1>Fondo</h1>
+    <h1><${Logo} /></h1>
     <p class="muted">Escribe tu código para ver el plan. Este iPhone lo recuerda.</p>
     <form onSubmit=${submit}>
       <label for="code">Código</label>

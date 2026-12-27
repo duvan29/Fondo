@@ -1,5 +1,5 @@
 // Caches the shell so the app opens without signal. The plan and the checks live in localStorage (store.js).
-const CACHE = 'fondo-7';
+const CACHE = '2600-10';
 const SHELL = ['/', '/styles.css', '/display.woff2', '/text.woff2', '/preact.js', '/app.js', '/store.js', '/data.js', '/charts.js', '/shape.js', '/icons.js', '/sheet.js', '/calendar.js', '/today.js', '/food.js', '/progress.js', '/manifest.webmanifest', '/icons/180.png', '/icons/192.png'];
 
 self.addEventListener('install', (e) => {
