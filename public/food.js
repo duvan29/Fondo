@@ -74,7 +74,7 @@ export function Food({ m }) {
   const [view, setView] = useState(remembered);
   const [week, setWeek] = useState(() => defaultWeek(m));
   const pick = (v) => { remembered = v; setView(v); scrollTo(0, 0); };
-  return html`<header class="top"><div><p class="muted">${cap(longDate(m.today))}</p><h1>Comida</h1></div></header>
+  return html`<header class="top"><h1>Comida</h1><p class="muted">${cap(longDate(m.today))}</p></header>
     <${Segment} value=${view} onChange=${pick} />
     <div class="view" key=${view}>${view === 'hoy' ? html`<${Meals} m=${m} />` : view === 'mercado' ? html`<${Market} m=${m} week=${week} setWeek=${setWeek} />` : html`<${Kitchen} m=${m} week=${week} setWeek=${setWeek} />`}</div>`;
 }

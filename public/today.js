@@ -1,9 +1,10 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from './preact.js';
 import { add, between, cap, clock, dayMonth, KIND, longDate, monday, num, weekday, WEEKDAYS } from './data.js';
-import { Profile, Ring, Rings, Spark } from './charts.js';
+import { MiniBars, Profile, Ring, Rings, Spark } from './charts.js';
 import { setCheck } from './store.js';
 import { Sheet } from './sheet.js';
 import { Icon } from './icons.js';
+import { Calendar } from './calendar.js';
 
 export const Check = ({ on, cls = '' }) => html`<span class="check ${cls} ${on ? 'on' : ''}" aria-hidden="true">
   <svg viewBox="0 0 24 24"><path d="M6.500 12.500l3.800 3.800 7.700-8.300" pathLength="1" /></svg></span>`;
@@ -166,14 +167,13 @@ function Tiles({ m, go }) {
   const menu = m.menu(m.today), next = menu?.meals.find((x) => !x.done);
   const left = between(m.today, m.race.f), vo2 = m.garmin?.vo2 ?? [];
   const weeks = Array.from({ length: 6 }, (_, i) => add(monday(m.today), (i - 5) * 7)).map((f) => m.realKm(f));
-  const top = Math.max(...weeks, 1);
   return html`<div class="bento">
     <button class="card tile race" onClick=${() => go('progreso')}><h2><${Icon} n="flag" size=${18} />Para la media</h2><p class="display tile-num">${left}<small>${left === 1 ? 'día' : 'días'}</small></p><p class="muted">${dayMonth(m.race.f)}</p></button>
     <button class="card tile" onClick=${() => go('comida')}><h2><${Icon} n="food" size=${18} cls="food" />${next ? next.n : 'Comidas'}</h2>
       <p class="tile-text">${next ? next.plato || cap(next.que) : menu ? 'Listo por hoy' : 'Empieza el domingo'}</p>
       ${menu && html`<p class="muted">${menu.meals.filter((x) => x.done).length} de ${menu.meals.length} hoy</p>`}</button>
     <button class="card tile" onClick=${() => go('progreso')}><h2><${Icon} n="road" size=${18} cls="run" />Kilómetros</h2><p class="display tile-num">${num(weeks.at(-1))}<small>km</small></p>
-      <span class="minibars" aria-hidden="true">${weeks.map((v, i) => html`<i class=${i === 5 ? 'on' : ''} style=${{ height: `${Math.max(6, (v / top) * 100)}%` }}></i>`)}</span></button>
+      <${MiniBars} values=${weeks} /></button>
     <button class="card tile" onClick=${() => go('progreso')}><h2><${Icon} n="heart" size=${18} cls="run" />VO2 máx</h2><p class="display tile-num">${vo2.length ? num(vo2.at(-1).v) : '–'}</p>
       ${vo2.length > 2 ? html`<${Spark} values=${vo2.map((x) => x.v)} />` : html`<p class="muted">${vo2.length ? `Medido el ${dayMonth(vo2.at(-1).f)}` : 'Aún sin datos'}</p>`}</button>
   </div>`;
@@ -181,18 +181,22 @@ function Tiles({ m, go }) {
 
 export function Today({ m, state, day, setDay, go }) {
   const [open, setOpen] = useState(false);
+  const [calendar, setCalendar] = useState(false);
   const d = m.days.get(day);
   const gap = between(m.today, day);
-  const title = { '-1': 'Ayer', 0: 'Hoy', 1: 'Mañana' }[gap] ?? cap(WEEKDAYS[weekday(day)]);
+  const title = { '-1': 'Ayer', 0: 'Hoy', 1: 'Mañana' }[gap] 
+    ?? (day.slice(0, 7) === m.today.slice(0, 7) ? cap(`${WEEKDAYS[weekday(day)]} ${+day.slice(8)}`) : cap(`${WEEKDAYS[weekday(day)].slice(0, 3)} ${dayMonth(day)}`));
   const phase = m.phase(m.weekNumber(day));
   const strip = useMemo(() => html`<${WeekStrip} m=${m} day=${day} setDay=${setDay} />`, [m, day]);
   return html`
-    <header class="top"><div><p class="muted">${cap(longDate(day))}</p><h1>${title}</h1></div>
-      ${gap !== 0 && html`<button class="pill" onClick=${() => setDay(null)}>Volver a hoy</button>`}</header>
+    <header class="top"><h1 aria-label=${`${title}, ${longDate(day)}`}>${title}</h1>
+      <div class="top-actions">${gap !== 0 && html`<button class="pill" aria-label="Volver a hoy" onClick=${() => setDay(null)}>Hoy</button>`}
+        <button class="pill icon" aria-label="Abrir calendario" aria-haspopup="dialog" onClick=${() => setCalendar(true)}><${Icon} n="calendar" size=${22} /></button></div></header>
     ${strip}
     <${Hero} key=${day} m=${m} day=${day} open=${() => setOpen(true)} />
     <${RingsCard} m=${m} day=${day} />
     <${Tiles} m=${m} go=${go} />
     <section class="card phase"><h2>Fase: ${phase.nombre}</h2><p class="muted">${phase.texto}</p></section>
-    ${open && d && html`<${d.t === 'carrera' ? RunSheet : GymSheet} m=${m} day=${day} onClose=${() => setOpen(false)} />`}`;
+    ${open && d && html`<${d.t === 'carrera' ? RunSheet : GymSheet} m=${m} day=${day} onClose=${() => setOpen(false)} />`}
+    ${calendar && html`<${Calendar} m=${m} day=${day} setDay=${setDay} onClose=${() => setCalendar(false)} />`}`;
 }

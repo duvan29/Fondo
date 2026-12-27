@@ -21,9 +21,18 @@ function useStore() {
 }
 
 function TabBar({ tab, onTab }) {
-  const i = TABS.findIndex(([id]) => id === tab);
-  return html`<nav class="tabs" aria-label="Secciones">
-    <i class="thumb" style=${{ transform: `translateX(${i * 100}%)` }}></i>
+  const i = TABS.findIndex(([id]) => id === tab), nav = useRef(null), last = useRef(i);
+  // The highlight slides in CSS; here it stretches on the way and the icon pops when it arrives.
+  useLayoutEffect(() => {
+    if (last.current === i) return;
+    const far = Math.abs(last.current - i);
+    last.current = i;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    nav.current.querySelector('.thumb').animate({ scale: ['1 1', `${1 + 0.1 * far} .9`, '1 1'], offset: [0, 0.35, 1], easing: 'ease-out' }, 420);
+    nav.current.querySelector('.on svg').animate({ scale: [0.82, 1.1, 1], offset: [0, 0.5, 1], easing: 'ease-out' }, 380);
+  }, [i]);
+  return html`<nav ref=${nav} class="tabs" aria-label="Secciones">
+    <i class="thumb" style=${{ translate: `${i * 100}%` }}></i>
     ${TABS.map(([id, name, icon]) => html`<button key=${id} class=${id === tab ? 'on' : ''} aria-current=${id === tab ? 'page' : undefined} onClick=${() => onTab(id)}>
       <${Icon} n=${icon} size=${25} /><span>${name}</span>
     </button>`)}

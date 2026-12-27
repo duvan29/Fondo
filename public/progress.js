@@ -91,6 +91,6 @@ function Runs({ m }) {
 }
 
 export function Progress({ m }) {
-  return html`<header class="top"><div><p class="muted">${between(m.today, m.plan.meta.f)} días para la media</p><h1>Progreso</h1></div></header>
+  return html`<header class="top"><h1>Progreso</h1><p class="muted">${between(m.today, m.plan.meta.f)} días para la media</p></header>
     <${Volume} m=${m} /><${Totals} m=${m} /><${Prediction} m=${m} /><${Path} m=${m} /><${Pace} m=${m} /><${Vo2} m=${m} /><${Runs} m=${m} />`;
 }

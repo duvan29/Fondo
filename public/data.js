@@ -16,6 +16,7 @@ export const localDate = (d = new Date()) =>
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const num = (x, d = 1) => x.toLocaleString('es-CO', { maximumFractionDigits: d });
 export const dayMonth = (iso) => `${+iso.slice(8)} ${MONTHS[+iso.slice(5, 7) - 1].slice(0, 3)}`;
+export const monthName = (iso) => MONTHS[+iso.slice(5, 7) - 1];
 export const longDate = (iso) => `${WEEKDAYS[weekday(iso)]} ${+iso.slice(8)} de ${MONTHS[+iso.slice(5, 7) - 1]}`;
 export const clock = (s) => {
   s = Math.round(s);

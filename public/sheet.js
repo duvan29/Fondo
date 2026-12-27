@@ -5,7 +5,8 @@ import { Icon } from './icons.js';
 const EASE = 'cubic-bezier(.32,.72,0,1)';
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Sheet({ title, sub, onClose, children }) {
+/** Children can be a function: it receives `close`, to leave with the same animation. */
+export function Sheet({ title, sub, cls = '', onClose, children }) {
   const dialog = useRef(), panel = useRef(), veil = useRef(), drag = useRef(null), closing = useRef(false);
 
   const enter = () => {
@@ -61,7 +62,7 @@ export function Sheet({ title, sub, onClose, children }) {
     panel.current.animate([{ transform: from || 'none' }, { transform: 'none' }], { duration: 320, easing: EASE });
   };
 
-  return html`<dialog ref=${dialog} class="sheet" aria-label=${title} onCancel=${(e) => { e.preventDefault(); close(); }}>
+  return html`<dialog ref=${dialog} class="sheet ${cls}" aria-label=${title} onCancel=${(e) => { e.preventDefault(); close(); }}>
     <div class="veil" ref=${veil} onClick=${() => close()}></div>
     <div class="panel" ref=${panel}>
       <header onPointerDown=${down} onPointerMove=${drg} onPointerUp=${up} onPointerCancel=${up}>
@@ -71,7 +72,7 @@ export function Sheet({ title, sub, onClose, children }) {
           <${Icon} n="close" size=${15} />
         </button>
       </header>
-      <div class="sheet-body">${children}</div>
+      <div class="sheet-body">${typeof children === 'function' ? children(close) : children}</div>
     </div>
   </dialog>`;
 }

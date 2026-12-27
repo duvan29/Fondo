@@ -1,34 +1,37 @@
 // SVG charts. One axis each; the value being read is shown in the card header, not over the finger.
-import { html, useEffect, useState } from './preact.js';
+import { html, useEffect, useRef, useState } from './preact.js';
 import { clock } from './data.js';
 import { area, curveMonotoneX, line } from './shape.js';
 
 const seen = new Set(); // entrance animations play once per session, not on every tab switch
 
+/** 'pending' until the chart is on screen (above the tab bar), then 'drawn'. Empty when it already played. */
 function useEntrance(id) {
-  const [on, set] = useState(seen.has(id));
+  const ref = useRef(null);
+  const [state, set] = useState(seen.has(id) ? '' : 'pending');
   useEffect(() => {
-    if (on) return;
-    const t = setTimeout(() => { seen.add(id); set(true); }, 80);
-    return () => clearTimeout(t);
+    if (state !== 'pending') return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { io.disconnect(); seen.add(id); set('drawn'); } }, { threshold: 0.4, rootMargin: '0px 0px -80px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
   }, []);
-  return on;
+  return [ref, state];
 }
 
-function Arc({ r, w, value, cls, c }) {
+function Arc({ r, w, value, cls, c, delay }) {
   const len = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(1, value || 0));
   return html`
     <circle class="track ${cls}" cx=${c} cy=${c} r=${r} stroke-width=${w} />
     <circle class="arc ${cls} ${v ? '' : 'none'}" cx=${c} cy=${c} r=${r} stroke-width=${w}
-      stroke-dasharray=${len} stroke-dashoffset=${len * (1 - v)} transform="rotate(-90 ${c} ${c})" />`;
+      style=${delay ? { transitionDelay: `${delay}ms` } : null} stroke-dasharray=${len} stroke-dashoffset=${len * (1 - v)} transform="rotate(-90 ${c} ${c})" />`;
 }
 
 /** Three concentric rings: [value 0..1, colour class], outermost first. */
 export function Rings({ values, label }) {
-  const on = useEntrance('rings');
-  return html`<svg class="rings" viewBox="0 0 132 132" role="img" aria-label=${label}>
-    ${values.map(([v, cls], i) => html`<${Arc} r=${58 - i * 17} w=${14} c=${66} cls=${cls} value=${on ? v : 0} />`)}
+  const [ref, state] = useEntrance('rings');
+  return html`<svg ref=${ref} class="rings" viewBox="0 0 132 132" role="img" aria-label=${label}>
+    ${values.map(([v, cls], i) => html`<${Arc} r=${58 - i * 17} w=${14} c=${66} cls=${cls} value=${state === 'pending' ? 0 : v} delay=${i * 60} />`)}
   </svg>`;
 }
 
@@ -69,14 +72,14 @@ const niceTop = (v, steps) => steps.find((s) => s >= v) ?? Math.ceil(v / 10) * 1
 /** Bars of real km in front of the planned km. */
 export function WeekBars({ data, sel, onSel, label }) {
   const W = 326, H = 158, pad = { l: 0, r: 26, t: 8, b: 22 };
-  const on = useEntrance('weekbars');
+  const [ref, state] = useEntrance('weekbars');
   const top = niceTop(Math.max(...data.map((d) => Math.max(d.real, d.plan))), [10, 20, 30, 40, 50, 60]);
   const slot = (W - pad.l - pad.r) / data.length;
   const bw = Math.min(22, slot - 6), r = 6;
   const y = (v) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
-  const bar = (v, cls, i) => v > 0 && html`<path class=${cls} style=${cls === 'fill-run' ? { transform: `scaleY(${on ? 1 : 0})`, transitionDelay: on ? '' : `${i * 25}ms` } : null}
+  const bar = (v, cls, i) => v > 0 && html`<path class=${cls} style=${cls === 'fill-run' ? { transform: `scaleY(${state === 'pending' ? 0 : 1})`, transitionDelay: `${i * 30}ms` } : null}
     d=${`M${(pad.l + i * slot + (slot - bw) / 2).toFixed(1)} ${H - pad.b}v${(Math.min(-0.1, y(v) - H + pad.b + r)).toFixed(1)}q0 -${r} ${r} -${r}h${(bw - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}v${Math.max(0.1, H - pad.b - y(v) - r).toFixed(1)}z`} />`;
-  return html`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label=${label} ...${useScrub(data.length, sel, onSel, pad, W)}>
+  return html`<svg ref=${ref} class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label=${label} ...${useScrub(data.length, sel, onSel, pad, W)}>
     ${[top / 2, top].map((g) => html`<line class="grid" x1="0" x2=${W - pad.r} y1=${y(g)} y2=${y(g)} /><text class="tick" x=${W} y=${y(g) + 4} text-anchor="end">${g}</text>`)}
     <line class="base" x1="0" x2=${W - pad.r} y1=${H - pad.b} y2=${H - pad.b} />
     ${data.map((d, i) => html`<g class=${sel != null && sel !== i ? 'dim' : ''}>${bar(d.plan, 'fill-plan', i)}${bar(d.real, 'fill-run', i)}
@@ -91,13 +94,11 @@ const Now = ({ x, y, cls }) => html`<circle class="halo ${cls}" cx=${x} cy=${y} 
 
 const curve = (pts) => line().curve(curveMonotoneX)(pts);
 const under = (pts, base) => area().y0(base).y1((p) => p[1]).curve(curveMonotoneX)(pts);
-/** Lines draw themselves the first time; after that the dash is gone, so the end never clips. */
-const useDraw = (id) => (useEntrance(id) ? 'drawn' : 'pending');
 
 /** Smooth line over a soft area. `invert` puts small values (faster) on top. */
 export function Line({ id, data, sel, onSel, label, invert, cls = 'run', format = clock, H = 150 }) {
   const W = 326, pad = { l: 6, r: 44, t: 16, b: 24 };
-  const drawn = useDraw(id);
+  const [ref, drawn] = useEntrance(id);
   const vals = data.map((d) => d.v);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const m = (hi - lo || hi * 0.05) * 0.14;
@@ -108,7 +109,7 @@ export function Line({ id, data, sel, onSel, label, invert, cls = 'run', format 
   const last = data.length - 1, cur = sel ?? last;
   const step = Math.max(1, Math.ceil(data.length / 5));
   const pts = data.map((d, i) => [x(i), y(d.v)]);
-  return html`<svg class="chart ${drawn}" viewBox="0 0 ${W} ${H}" role="img" aria-label=${label} ...${useScrub(data.length, sel, onSel, pad, W)}>
+  return html`<svg ref=${ref} class="chart ${drawn}" viewBox="0 0 ${W} ${H}" role="img" aria-label=${label} ...${useScrub(data.length, sel, onSel, pad, W)}>
     <defs><${Fade} id=${`fade-${id}`} cls=${cls} /></defs>
     ${[lo + m, hi - m].map((v) => html`<line class="grid" x1="0" x2=${W - pad.r + 6} y1=${y(v)} y2=${y(v)} /><text class="tick" x=${W} y=${y(v) + 4} text-anchor="end">${format(v)}</text>`)}
     <path class="area" d=${under(pts, base)} fill=${`url(#fade-${id})`} />
@@ -123,7 +124,7 @@ export function Line({ id, data, sel, onSel, label, invert, cls = 'run', format 
 /** The 30 weeks to the half marathon, drawn like the elevation profile of a route. */
 export function Road({ weeks, now, sel, onSel, goal, label }) {
   const W = 326, H = 146, pad = { l: 0, r: 0, t: 28, b: 24 }, base = H - pad.b;
-  const drawn = useDraw('road');
+  const [ref, drawn] = useEntrance('road');
   const top = Math.max(...weeks.map((w) => Math.max(w.plan, w.real)));
   const slot = W / weeks.length, cur = sel ?? now;
   const x = (i) => (i + 0.5) * slot, y = (v) => pad.t + (1 - v / top) * (base - pad.t);
@@ -131,7 +132,7 @@ export function Road({ weeks, now, sel, onSel, goal, label }) {
   const past = weeks.slice(0, now); // only finished weeks: the current one is still being run
   const real = past.length ? [[0, y(past[0].real)], ...past.map((w, i) => [x(i), y(w.real)])] : [];
   const at = cur < now ? [weeks[cur].real, 'run'] : [weeks[cur].plan, 'white'];
-  return html`<svg class="chart ${drawn}" viewBox="0 0 ${W} ${H}" role="img" aria-label=${label} ...${useScrub(weeks.length, sel, onSel, pad, W)}>
+  return html`<svg ref=${ref} class="chart ${drawn}" viewBox="0 0 ${W} ${H}" role="img" aria-label=${label} ...${useScrub(weeks.length, sel, onSel, pad, W)}>
     <defs><${Fade} id="fade-road" cls="run" /></defs>
     <path class="hill" d=${under(plan, base)} /><path class="ridge" d=${curve(plan)} />
     ${real.length > 0 && html`<path class="area" d=${under(real, base)} fill="url(#fade-road)" /><path class="line run" d=${curve(real)} pathLength="1" />`}
@@ -144,10 +145,20 @@ export function Road({ weeks, now, sel, onSel, goal, label }) {
 }
 
 export function Spark({ values }) {
+  const [ref, drawn] = useEntrance('spark');
   const lo = Math.min(...values), hi = Math.max(...values), W = 140, H = 40;
   const p = values.map((v, i) => [2 + (i / Math.max(1, values.length - 1)) * (W - 10), H - 8 - ((v - lo) / (hi - lo || 1)) * (H - 16)]);
-  return html`<svg class="spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+  return html`<svg ref=${ref} class="spark ${drawn}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
     <defs><${Fade} id="fade-spark" cls="run" /></defs>
-    <path class="area" d=${under(p, H)} fill="url(#fade-spark)" /><path class="line run" d=${curve(p)} />
+    <path class="area" d=${under(p, H)} fill="url(#fade-spark)" /><path class="line run" d=${curve(p)} pathLength="1" />
     <circle class="dot run" cx=${p.at(-1)[0]} cy=${p.at(-1)[1]} r="4.5" /></svg>`;
+}
+
+/** Last six weeks at a glance; the current one is highlighted. */
+export function MiniBars({ values }) {
+  const [ref, state] = useEntrance('minibars');
+  const top = Math.max(...values, 1);
+  return html`<span ref=${ref} class="minibars ${state}" aria-hidden="true">
+    ${values.map((v, i) => html`<i class=${i === values.length - 1 ? 'on' : ''} style=${{ height: `${Math.max(6, (v / top) * 100)}%`, transitionDelay: `${i * 45}ms` }}></i>`)}
+  </span>`;
 }

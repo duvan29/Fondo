@@ -1,5 +1,5 @@
 @font-face { font-family: Display; src: url(display.woff2) format('woff2'); font-weight: 1 1000; font-style: italic; font-display: block; }
-@font-face { font-family: Texto; src: url(text.woff2) format('woff2'); font-weight: 1 1000; font-display: block; }
+@font-face { font-family: Texto; src: url(text.woff2) format('woff2'); font-weight: 300 900; font-display: block; }
 
 :root {
   color-scheme: dark;
@@ -13,8 +13,9 @@
 html { background: var(--bg); overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.locked { overflow: hidden; }
 body { background: var(--bg); color: var(--text); font: 400 17px/1.35 Texto, -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
-/* Keeps text from scrolling under the clock when installed. */
-body::before { content: ''; position: fixed; inset: 0 0 auto; height: var(--top); background: var(--bg); z-index: 5; }
+/* Keeps text from scrolling under the clock when installed. iOS 26 blurs the top of the page unless it finds a real, opaque, full-width fixed element there:
+   a pseudo-element or one 0px tall does not count, and it must be over 10px tall. The safe area is 0 with the black status bar, hence the 12px floor. */
+.edge { position: fixed; top: 0; left: 0; right: 0; height: max(var(--top), 12px); background-color: var(--bg); z-index: 5; pointer-events: none; }
 #app { max-width: 480px; margin: 0 auto; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 button:disabled { cursor: default; }
@@ -32,11 +33,16 @@ h3 { font-size: 17px; font-weight: 650; margin-bottom: 10px; }
 .display small { font-size: .42em; margin-left: .14em; letter-spacing: 0; }
 
 /* Page */
-main.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); padding: calc(var(--top) + 12px) var(--side) calc(var(--bottom) + 104px); }
+/* Always a little taller than the screen: iOS shortens the window of an installed app on pages that do not scroll, and the tab bar jumps up. */
+main.view { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--gap); min-height: calc(100vh + var(--top) + 1px); padding: max(calc(var(--top) + 18px), 26px) var(--side) calc(var(--bottom) + 104px); }
 div.view { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .view { animation: view .28s var(--ease); }
 @keyframes view { from { opacity: 0; } }
-.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 60px; }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 48px; }
+.top h1 { min-width: 0; white-space: nowrap; }
+.top-actions { display: flex; gap: 8px; flex: none; }
+.pill.icon { width: 44px; padding: 0; display: grid; place-items: center; }
+.top .muted { color: #d1d1d6; font-weight: 550; text-align: right; padding-bottom: 4px; }
 .pill { min-height: 44px; padding: 0 18px; border-radius: 99px; background: var(--raised); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .pill.on { background: #fff; color: #000; }
 .section { font-size: 34px; line-height: 1; margin: 18px 0 2px; }
@@ -63,7 +69,8 @@ div.tile { min-height: 132px; }
 .race { background: #f5f5f7; color: #000; }
 .race .muted { color: #515154; }
 .minibars { display: flex; align-items: flex-end; gap: 5px; height: 34px; }
-.minibars i { flex: 1; background: var(--plan); border-radius: 3px; }
+.minibars i { flex: 1; background: var(--plan); border-radius: 3px; transform-origin: bottom; transition: transform .5s var(--ease); }
+.minibars.pending i { transform: scaleY(0); }
 .minibars i.on { background: var(--run); }
 .phase .muted { margin-top: 4px; }
 
@@ -85,6 +92,8 @@ div.tile { min-height: 132px; }
 .hero.gym { background: var(--gym); }
 .hero.rest { background: var(--card); color: #fff; padding: 20px; }
 .hero-tap { display: block; width: 100%; padding: 20px 20px 0; }
+/* Days with nothing to tick have no button below, so the card needs its own bottom space. */
+.hero-tap:last-child { padding-bottom: 20px; }
 .hero-tap > span { display: block; }
 .hero-kind { font-size: 17px; font-weight: 700; }
 .hero-num { font-size: 176px; line-height: .8; margin: 14px 0 14px -4px; letter-spacing: -.03em; white-space: nowrap; }
@@ -203,12 +212,16 @@ li.row { min-height: 0; }
 .fill-run { fill: var(--run); transform-box: fill-box; transform-origin: bottom; transition: transform .6s var(--ease); }
 .fill-plan { fill: #48484a; }
 .line { stroke: var(--c); stroke-width: 3; }
-.pending .line { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.pending .line, .pending .area, .pending .point { opacity: 0; }
 .drawn .line { animation: draw .9s var(--ease); }
 @keyframes draw { from { stroke-dasharray: 1 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1 1; stroke-dashoffset: 0; } }
 .area { stroke: none; }
-.chart .area { transition: opacity .5s .35s; }
-.pending .area { opacity: 0; }
+.chart .area, .spark .area { transition: opacity .5s .35s; }
+/* The current point lands when the line reaches it. */
+.chart .point { transition: opacity .4s .45s; }
+.chart .dot, .chart .halo, .spark .dot { transform-box: fill-box; transform-origin: center; transition: transform .45s var(--ease) .6s; }
+.chart .halo { transition-delay: .72s; }
+.pending .dot, .pending .halo { transform: scale(0); }
 .stop { stop-color: var(--c); }
 .point { fill: var(--c); stroke: none; }
 .halo { fill: var(--c); stroke: none; opacity: .24; }
@@ -225,6 +238,22 @@ li.row { min-height: 0; }
 .trio { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: .5px solid var(--line); }
 .trio b { display: block; font-size: clamp(28px, 8.4vw, 34px); line-height: 1; }
 .spark { width: 100%; height: 40px; }
+
+/* Calendar */
+.cal-sheet .panel { height: calc(100% - var(--top) - 14px); }
+.cal-sheet .sheet-body { position: relative; flex: 1; padding: 0 12px; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal-week { position: sticky; top: 0; z-index: 1; padding: 4px 0 8px; background: var(--card); text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
+.cal section { padding-bottom: 20px; }
+.cal h3 { padding: 6px 8px 8px; }
+.cal-day { display: grid; place-items: center; min-height: 50px; border-radius: 16px; transition: transform .25s var(--ease), background-color .2s; }
+.cal-day:active { transform: scale(.94); transition-duration: .1s; }
+.cal-day.sel { background: #48484a; }
+.cal-day.today b { color: #ff7a5c; }
+.cal-day.race .day-ring { border-radius: 50%; background: var(--run); }
+.cal-day.race b { color: #000; }
+.cal-foot { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; margin: 0 -12px; padding: 12px 20px calc(var(--bottom) + 16px); background: var(--card); border-top: 1px solid var(--line); }
+.cal-foot .legend { margin: 0; }
 
 /* Bottom sheet */
 .sheet { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; }
@@ -271,7 +300,7 @@ textarea::placeholder { color: var(--muted); }
 .tabs button { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 54px; font-size: 11px; font-weight: 650; color: #d1d1d6; transition: color .2s, transform .25s var(--ease); }
 .tabs button:active { transform: scale(.94); }
 .tabs button.on { color: #ff7a5c; }
-.thumb { position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 99px; background: rgb(255 255 255 / .13); transition: transform .42s var(--ease); }
+.thumb { position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / 3); border-radius: 99px; background: rgb(255 255 255 / .13); transition: translate .42s var(--ease); }
 .toast, .demo { font-size: 14px; font-weight: 600; text-align: center; }
 .toast { position: fixed; z-index: 9; left: 16px; right: 16px; bottom: calc(max(14px, var(--bottom) - 6px) + 72px); max-width: 448px; margin: 0 auto; padding: 12px 16px; border-radius: 18px; background: var(--raised); box-shadow: 0 8px 30px rgb(0 0 0 / .5); }
 .demo { padding: calc(var(--top) + 10px) 16px 6px; color: var(--muted); }

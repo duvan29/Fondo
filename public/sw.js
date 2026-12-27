@@ -1,6 +1,6 @@
 // Caches the shell so the app opens without signal. The plan and the checks live in localStorage (store.js).
-const CACHE = 'fondo-3';
-const SHELL = ['/', '/styles.css', '/display.woff2', '/text.woff2', '/preact.js', '/app.js', '/store.js', '/data.js', '/charts.js', '/shape.js', '/icons.js', '/sheet.js', '/today.js', '/food.js', '/progress.js', '/manifest.webmanifest', '/icons/180.png', '/icons/192.png'];
+const CACHE = 'fondo-7';
+const SHELL = ['/', '/styles.css', '/display.woff2', '/text.woff2', '/preact.js', '/app.js', '/store.js', '/data.js', '/charts.js', '/shape.js', '/icons.js', '/sheet.js', '/calendar.js', '/today.js', '/food.js', '/progress.js', '/manifest.webmanifest', '/icons/180.png', '/icons/192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
