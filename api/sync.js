@@ -10,7 +10,7 @@ const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const pick = (row, keys) => Object.fromEntries(keys.filter((k) => row?.[k] !== undefined).map((k) => [k, row[k]]));
 // Only these fields are ever stored: no location, names, heart rate or weight.
 const garminOnly = (g) => ({
-  runs: g.runs.map((r) => pick(r, ['f', 'h', 'km', 's', 'r', 'cad', 'sube', 'cal', 'v'])),
+  runs: g.runs.map((r) => pick(r, ['f', 'h', 'km', 's', 'r', 'cad', 'sube', 'cal', 'v', 'de'])),
   pred: (g.pred ?? []).map((p) => pick(p, ['f', 'k5', 'k10', 'k21'])),
   vo2: (g.vo2 ?? []).map((v) => pick(v, ['f', 'v'])),
   leido: g.leido,

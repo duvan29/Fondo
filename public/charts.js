@@ -35,6 +35,21 @@ export function Rings({ values, label }) {
   </svg>`;
 }
 
+// Medio anillo, del extremo de arriba al de abajo: side 1 es la mitad derecha, 0 la izquierda.
+function Half({ side, r, w, c, value, cls }) {
+  const len = Math.PI * r, v = Math.max(0, Math.min(1, value || 0));
+  const d = `M ${c} ${side ? c - r : c + r} A ${r} ${r} 0 0 1 ${c} ${side ? c + r : c - r}`;
+  return html`<path class="track ${cls}" d=${d} stroke-width=${w} />
+    <path class="arc ${cls} ${v ? '' : 'none'}" d=${d} stroke-width=${w} stroke-dasharray=${len} stroke-dashoffset=${len * (1 - v)} />`;
+}
+
+/** Dos entrenos el mismo día: a la derecha la carrera (naranja), a la izquierda la fuerza (azul). */
+export const SplitRing = ({ run, gym, size = 34, w = 4.5 }) => html`
+  <svg class="ring split" width=${size} height=${size} viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <${Half} side=${1} r=${(size - w) / 2} w=${w} c=${size / 2} cls="run" value=${run} />
+    <${Half} side=${0} r=${(size - w) / 2} w=${w} c=${size / 2} cls="gym" value=${gym} />
+  </svg>`;
+
 export const Ring = ({ value, cls, size = 34, w = 4.5 }) => html`
   <svg class="ring" width=${size} height=${size} viewBox="0 0 ${size} ${size}" aria-hidden="true">
     <${Arc} r=${(size - w) / 2} w=${w} c=${size / 2} cls=${cls} value=${value} />

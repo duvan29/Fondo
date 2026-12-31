@@ -38,13 +38,17 @@ export function model({ plan, garmin, checks, today }) {
   for (const r of runs) runsByDay.set(r.f, [...(runsByDay.get(r.f) ?? []), r]);
 
   const val = (id) => checks[id]?.v;
+  const moved = new Map(runs.filter((r) => r.de).map((r) => [r.de, r]));
   const realRun = (f) => (runsByDay.get(f) ?? []).reduce((a, b) => (!a || b.km > a.km ? b : a), null);
 
   /** 0..1 on training days, null on rest days. */
+  // La carrera que cumple el plan de un día: la que se movió desde él, o la hecha ese día que no sea de otro
+  const longest = (list) => list.reduce((a, b) => (!a || b.km > a.km ? b : a), null);
+  const runFor = (f) => moved.get(f) ?? longest((runsByDay.get(f) ?? []).filter((r) => !r.de));
   const progress = (f) => {
     const d = days.get(f);
     if (!d) return null;
-    if (d.t === 'carrera') return val(`${f}/carrera`) || realRun(f) ? 1 : 0;
+    if (d.t === 'carrera') return val(`${f}/carrera`) || runFor(f) ? 1 : 0;
     return d.ej.filter((_, i) => val(`${f}/fuerza/${i}`)).length / d.ej.length;
   };
 
@@ -52,7 +56,7 @@ export function model({ plan, garmin, checks, today }) {
   const planKm = (f) => weekOf(f).reduce((s, x) => s + (days.get(x)?.km ?? 0), 0);
   const realKm = (f) => weekOf(f).reduce((s, x) => {
     const done = (runsByDay.get(x) ?? []).reduce((a, r) => a + r.km, 0);
-    return s + (done || (val(`${x}/carrera`) ? days.get(x)?.km ?? 0 : 0));
+    return s + (done || (val(`${x}/carrera`) && !moved.has(x) ? days.get(x)?.km ?? 0 : 0));
   }, 0);
 
   // Un menú sin semanas tumbaba toda la pantalla: se trata como si no hubiera comida.
@@ -89,7 +93,7 @@ export function model({ plan, garmin, checks, today }) {
   return {
     // First day with something to show: past runs come before the plan.
     first: [today, plan.dias[0]?.f, runs[0]?.f].filter(Boolean).sort()[0],
-    plan, garmin, today, days, runs, val, realRun, progress, weekOf, planKm, realKm, food, foodWeek, menu, rings,
+    plan, garmin, today, days, runs, val, realRun, runFor, progress, weekOf, planKm, realKm, food, foodWeek, menu, rings,
     phase: (sem) => plan.fases.filter((p) => p.sem <= Math.max(sem, 1)).at(-1),
     weekNumber: (f) => Math.floor(between(plan.inicio, monday(f)) / 7) + 1,
     race: plan.meta,

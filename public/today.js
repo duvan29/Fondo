@@ -1,6 +1,6 @@
 import { html, useEffect, useLayoutEffect, useMemo, useRef, useState } from './preact.js';
 import { add, between, cap, clock, dayMonth, KIND, longDate, monday, num, weekday, WEEKDAYS } from './data.js';
-import { MiniBars, Profile, Ring, Rings, Spark } from './charts.js';
+import { MiniBars, Profile, Ring, Rings, Spark, SplitRing } from './charts.js';
 import { setCheck } from './store.js';
 import { Sheet } from './sheet.js';
 import { Icon } from './icons.js';
@@ -33,11 +33,12 @@ function WeekStrip({ m, day, setDay }) {
     ${Array.from({ length: count }, (_, w) => html`<div class="week" key=${w}>
       ${WEEKDAYS.map((name, i) => {
         const f = add(first, w * 7 + i), d = m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
+        const two = d?.t === 'fuerza' && m.realRun(f);
         const what = d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : 'descanso';
         return html`<button class="day ${f === day ? 'sel' : ''} ${f === m.today ? 'today' : ''}" aria-pressed=${f === day}
-          aria-label=${`${longDate(f)}, ${what}${p === 1 ? ', hecho' : ''}`} onClick=${() => setDay(f)}>
+          aria-label=${`${longDate(f)}, ${what}${p === 1 ? ', hecho' : ''}${two ? `, y carrera de ${num(two.km)} km` : ''}`} onClick=${() => setDay(f)}>
           <span>${name[0].toUpperCase()}</span>
-          <span class="day-ring">${d || extra ? html`<${Ring} value=${p} cls=${extra ? 'run' : color(d)} />` : html`<i class="rest-dot"></i>`}<b>${+f.slice(8)}</b></span>
+          <span class="day-ring">${two ? html`<${SplitRing} run=${1} gym=${p} />` : d || extra ? html`<${Ring} value=${p} cls=${extra ? 'run' : color(d)} />` : html`<i class="rest-dot"></i>`}<b>${+f.slice(8)}</b></span>
         </button>`;
       })}
     </div>`)}
@@ -55,7 +56,9 @@ function DoneButton({ on, label, onClick }) {
 
 function Hero({ m, day, open }) {
   const d = m.days.get(day);
-  const run = m.realRun(day);
+  const run = m.runFor(day);
+  // Un día de descanso donde se corrió lo de otro día: basta la tarjeta de esa carrera
+  if (!d && !run && m.realRun(day)) return null;
   if (!d && run) return html`<section class="card hero run">
     <div class="hero-tap">
       <span class="hero-kind">Carrera libre</span>
@@ -98,9 +101,46 @@ function Hero({ m, day, open }) {
       ${run ? html`<${RunStats} run=${run} />`
         : html`<${Profile} blocks=${d.perfil} /><span class="hero-foot"><span>Unos ${minutes(d)} min</span><span>${d.pasos.length > 1 ? `${d.pasos.length} partes` : d.pasos[0]?.r + ' por km'}</span></span>`}
     </button>
-    ${run ? html`<p class="from-watch"><${Check} on cls="ink" />Llegó de ${m.source}</p>`
+    ${run ? html`<p class="from-watch"><${Check} on cls="ink" />${run.f === day ? `Llegó de ${m.source}` : `Hecha el ${WEEKDAYS[weekday(run.f)]} ${+run.f.slice(8)}`}</p>`
       : !future && html`<${DoneButton} on=${done} label="Marcar hecho" onClick=${() => setCheck(`${day}/carrera`, !done)} />`}
   </section>`;
+}
+
+/** La segunda carrera del día: la de otro día del plan que se corrió hoy, o una suelta en día de fuerza. */
+function Also({ run, open }) {
+  const body = html`<span class="hero-kind">${run.de ? `Carrera del ${WEEKDAYS[weekday(run.de)]}` : 'Carrera libre'}</span>
+    <span class="display hero-num">${tracked(num(run.km))}<small>km</small></span>
+    <${RunStats} run=${run} />`;
+  return html`<section class="card hero run">
+    ${run.de ? html`<button class="hero-tap" onClick=${() => open(run.de)} aria-label=${`Abrir carrera del ${WEEKDAYS[weekday(run.de)]}`}>${body}</button>` : html`<div class="hero-tap">${body}</div>`}
+    <p class="from-watch"><${Check} on cls="ink" />Ya cuenta en tu semana</p>
+  </section>`;
+}
+
+/** Con dos entrenos, cada tarjeta se pliega a una fila; abre sola la que falte por hacer. */
+function Fold({ cls, kind, value, done, children }) {
+  const [on, setOn] = useState(!done);
+  return html`<section class="card fold ${cls} ${on ? 'open' : ''}">
+    <button class="fold-head" aria-expanded=${on} aria-label=${`${kind}, ${value}${done ? ', hecho' : ''}`} onClick=${() => setOn(!on)}>
+      <${Check} on=${done} cls="ink" />
+      <span><b>${kind}</b><small>${value}</small></span>
+      <${Icon} n="next" cls="fold-chev" />
+    </button>
+    ${on && children}
+  </section>`;
+}
+
+/** La carrera (mañana) arriba y la fuerza abajo, igual que los colores del anillo. */
+function Duo({ m, day, run, hero, open }) {
+  const d = m.days.get(day), own = m.runFor(day);
+  const second = html`<${Fold} cls="run" kind=${run.de ? `Carrera del ${WEEKDAYS[weekday(run.de)]}` : 'Carrera libre'} value=${`${num(run.km)} km · ${clock(run.s)}`} done=${true}>
+    <${Also} run=${run} open=${open} /></${Fold}>`;
+  const n = d?.ej?.filter((_, i) => m.val(`${day}/fuerza/${i}`)).length;
+  const main = html`<${Fold} cls=${d?.t === 'fuerza' ? 'gym' : 'run'}
+    kind=${d ? (d.t === 'fuerza' ? 'Fuerza' : KIND[d.sub]) : 'Carrera libre'}
+    value=${d?.t === 'fuerza' ? `${n} de ${d.ej.length} ejercicios` : `${num(own?.km ?? d.km)} km`}
+    done=${d ? m.progress(day) === 1 : true}>${hero}</${Fold}>`;
+  return d?.t === 'fuerza' ? [second, main] : [main, second];
 }
 
 const EFFORT = ['', 'Muy fácil', 'Muy fácil', 'Fácil', 'Cómodo', 'Algo duro', 'Duro', 'Muy duro', 'Muy duro', 'Casi al límite', 'Al límite'];
@@ -134,7 +174,7 @@ export function Laps({ run }) {
 }
 
 function RunSheet({ m, day, onClose }) {
-  const d = m.days.get(day), run = m.realRun(day);
+  const d = m.days.get(day), run = m.runFor(day);
   return html`<${Sheet} title=${d.sub === 'carrera' ? d.titulo : `${num(d.km)} km, ${KIND[d.sub].toLowerCase()}`} sub=${cap(longDate(day))} onClose=${onClose}>
     ${run && html`<div class="stats sheet-stats"><${Stat} v=${num(run.km, 2)} u="km" l="Distancia" /><${Stat} v=${clock(run.s)} l="Tiempo" /><${Stat} v=${clock(run.r)} l="Ritmo por km" /></div>`}
     <section class="block"><h3>Antes</h3><p>${cap(d.antes)}</p></section>
@@ -196,14 +236,16 @@ function Tiles({ m, go }) {
 }
 
 export function Today({ m, state, day, setDay, go }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(null);
   const [calendar, setCalendar] = useState(false);
   const [account, setAccount] = useState(false);
   const d = m.days.get(day);
+  const also = m.runs.find((r) => r.f === day && r.de) ?? (d?.t === 'fuerza' ? m.realRun(day) : null);
   const gap = between(m.today, day);
   const title = { '-1': 'Ayer', 0: 'Hoy', 1: 'Mañana' }[gap] 
     ?? (day.slice(0, 7) === m.today.slice(0, 7) ? cap(`${WEEKDAYS[weekday(day)]} ${+day.slice(8)}`) : cap(`${WEEKDAYS[weekday(day)].slice(0, 3)} ${dayMonth(day)}`));
   const phase = monday(day) < monday(m.plan.dias[0].f) ? null : m.phase(m.weekNumber(day));
+  const hero = html`<${Hero} key=${day} m=${m} day=${day} open=${() => setOpen(day)} />`;
   const strip = useMemo(() => html`<${WeekStrip} m=${m} day=${day} setDay=${setDay} />`, [m, day]);
   return html`
     <header class="top"><h1 aria-label=${`${title}, ${longDate(day)}`}>${title}</h1>
@@ -212,14 +254,16 @@ export function Today({ m, state, day, setDay, go }) {
         <button class="pill icon" aria-label="Abrir calendario" aria-haspopup="dialog" onClick=${() => setCalendar(true)}><${Icon} n="calendar" size=${22} /></button>
         ${ACCOUNT_BUTTON && !state.demo && html`<button class="pill icon" aria-label="Tu cuenta" aria-haspopup="dialog" onClick=${() => setAccount(true)}><${Icon} n="user" size=${22} /></button>`}</div></header>
     ${strip}
-    <${Hero} key=${day} m=${m} day=${day} open=${() => setOpen(true)} />
-    ${!d && m.realRun(day)?.v?.length > 1 && html`<section class="card"><${Laps} run=${m.realRun(day)} /></section>`}
+    ${also && (d || m.runFor(day))
+      ? html`<${Duo} key=${day} m=${m} day=${day} run=${also} hero=${hero} open=${setOpen} />`
+      : html`${hero}${also && html`<${Also} run=${also} open=${setOpen} />`}`}
+    ${!d && m.runFor(day)?.v?.length > 1 && html`<section class="card"><${Laps} run=${m.runFor(day)} /></section>`}
     ${day === m.today && html`<${Health} salud=${state.salud} vo2=${m.garmin?.vo2 ?? []} today=${m.today} />`}
     ${day === m.today && state.salud && d?.t !== 'carrera' && !m.realRun(day) && html`<${Calm} />`}
     <${RingsCard} m=${m} day=${day} />
     <${Tiles} m=${m} go=${go} />
     ${phase && html`<section class="card phase"><h2>Fase: ${phase.nombre}</h2><p class="muted">${phase.texto}</p></section>`}
-    ${open && d && html`<${d.t === 'carrera' ? RunSheet : GymSheet} m=${m} day=${day} onClose=${() => setOpen(false)} />`}
+    ${open && m.days.get(open) && html`<${m.days.get(open).t === 'carrera' ? RunSheet : GymSheet} m=${m} day=${open} onClose=${() => setOpen(null)} />`}
     ${calendar && html`<${Calendar} m=${m} day=${day} setDay=${setDay} onClose=${() => setCalendar(false)} />`}
     ${account && html`<${Account} m=${m} state=${state} onClose=${() => setAccount(false)} />`}`;
 }
