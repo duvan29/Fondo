@@ -26,6 +26,10 @@ export const clock = (s) => {
 
 export const KIND = { suave: 'Carrera suave', calidad: 'Día duro', tramos: 'Fondo', carrera: 'Carrera' };
 
+/** How the app calls each goal. `plan.meta.corto` picks it. */
+export const GOAL = { '5K': 'los 5K', '10K': 'los 10K', '21K': 'la media', '42K': 'la maratón' };
+const PHASE = { 1: 'Base', 9: 'Ritmo', 17: 'Media', 28: 'Afinar' };
+
 /** Every lookup the views need. Rebuilt when the plan, Garmin or the checks change. */
 export function model({ plan, garmin, checks, today }) {
   const days = new Map(plan.dias.map((d) => [d.f, d]));
@@ -51,8 +55,11 @@ export function model({ plan, garmin, checks, today }) {
     return s + (done || (val(`${x}/carrera`) ? days.get(x)?.km ?? 0 : 0));
   }, 0);
 
+  // Un menú sin semanas tumbaba toda la pantalla: se trata como si no hubiera comida.
+  if (plan.comida && !plan.comida.semanas) delete plan.comida;
   const food = plan.comida;
   const foodWeek = (f) => {
+    if (!food) return null;
     const n = between(food.inicioA, sunday(f)) / 7;
     return n < 0 ? null : n % 2 ? 'B' : 'A';
   };
@@ -80,10 +87,17 @@ export function model({ plan, garmin, checks, today }) {
   };
 
   return {
+    // First day with something to show: past runs come before the plan.
+    first: [today, plan.dias[0]?.f, runs[0]?.f].filter(Boolean).sort()[0],
     plan, garmin, today, days, runs, val, realRun, progress, weekOf, planKm, realKm, food, foodWeek, menu, rings,
     phase: (sem) => plan.fases.filter((p) => p.sem <= Math.max(sem, 1)).at(-1),
     weekNumber: (f) => Math.floor(between(plan.inicio, monday(f)) / 7) + 1,
     race: plan.meta,
+    goal: plan.meta?.corto ?? '21K',
+    goalName: GOAL[plan.meta?.corto ?? '21K'] ?? 'la meta',
+    weeks: plan.meta ? Math.floor(between(plan.inicio, monday(plan.meta.f)) / 7) + 1 : 0,
+    phases: plan.fases.map((p) => ({ ...p, corto: p.corto ?? PHASE[p.sem] ?? p.nombre })),
+    source: garmin && !garmin.leido ? 'tu archivo' : 'tu Garmin',
     nextTraining: (f) => plan.dias.find((d) => d.f > f),
   };
 }

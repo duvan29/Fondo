@@ -70,12 +70,12 @@ function useScrub(n, sel, onSel, pad, W) {
 const niceTop = (v, steps) => steps.find((s) => s >= v) ?? Math.ceil(v / 10) * 10;
 
 /** Bars of real km in front of the planned km. */
-export function WeekBars({ data, sel, onSel, label }) {
+export function WeekBars({ id = 'weekbars', data, sel, onSel, label }) {
   const W = 326, H = 158, pad = { l: 0, r: 26, t: 8, b: 22 };
-  const [ref, state] = useEntrance('weekbars');
-  const top = niceTop(Math.max(...data.map((d) => Math.max(d.real, d.plan))), [10, 20, 30, 40, 50, 60]);
+  const [ref, state] = useEntrance(id);
+  const top = niceTop(Math.max(...data.map((d) => Math.max(d.real, d.plan))), [10, 20, 30, 40, 50, 60, 80, 100, 120, 160, 200, 300, 400]);
   const slot = (W - pad.l - pad.r) / data.length;
-  const bw = Math.min(22, slot - 6), r = 6;
+  const bw = Math.min(22, slot - Math.min(6, slot * 0.35)), r = Math.min(6, bw / 2);
   const y = (v) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
   const bar = (v, cls, i) => v > 0 && html`<path class=${cls} style=${cls === 'fill-run' ? { transform: `scaleY(${state === 'pending' ? 0 : 1})`, transitionDelay: `${i * 30}ms` } : null}
     d=${`M${(pad.l + i * slot + (slot - bw) / 2).toFixed(1)} ${H - pad.b}v${(Math.min(-0.1, y(v) - H + pad.b + r)).toFixed(1)}q0 -${r} ${r} -${r}h${(bw - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}v${Math.max(0.1, H - pad.b - y(v) - r).toFixed(1)}z`} />`;

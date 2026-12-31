@@ -5,6 +5,10 @@ import { setCheck } from './store.js';
 import { Sheet } from './sheet.js';
 import { Icon } from './icons.js';
 import { Calendar } from './calendar.js';
+import { Logo, tracked } from './logo.js';
+import { Account, ACCOUNT_BUTTON } from './account.js';
+import { Health } from './health.js';
+import { Calm } from './calm.js';
 
 export const Check = ({ on, cls = '' }) => html`<span class="check ${cls} ${on ? 'on' : ''}" aria-hidden="true">
   <svg viewBox="0 0 24 24"><path d="M6.500 12.500l3.800 3.800 7.700-8.300" pathLength="1" /></svg></span>`;
@@ -16,7 +20,7 @@ const minutes = (d) => Math.round(d.perfil.reduce((s, b) => s + b[0], 0) / 5) * 
 
 function WeekStrip({ m, day, setDay }) {
   const box = useRef();
-  const first = monday(m.plan.dias[0].f);
+  const first = monday(m.first);
   const count = Math.floor(between(first, m.plan.dias.at(-1).f) / 7) + 1;
   const index = Math.max(0, Math.min(count - 1, Math.floor(between(first, day) / 7)));
   const mounted = useRef(false);
@@ -55,10 +59,14 @@ function Hero({ m, day, open }) {
   if (!d && run) return html`<section class="card hero run">
     <div class="hero-tap">
       <span class="hero-kind">Carrera libre</span>
-      <span class="display hero-num">${num(run.km)}<small>km</small></span>
+      <span class="display hero-num">${tracked(num(run.km))}<small>km</small></span>
       <${RunStats} run=${run} />
     </div>
     <p class="from-watch"><${Check} on cls="ink" />Ya cuenta en tu semana</p>
+  </section>`;
+  if (!d && day < m.today) return html`<section class="card hero rest">
+    <p class="hero-kind">${day < m.plan.dias[0].f ? 'Antes del plan' : 'Descanso'}</p>
+    <p class="display hero-word">Sin carrera</p>
   </section>`;
   if (!d) {
     const next = m.nextTraining(day);
@@ -85,12 +93,12 @@ function Hero({ m, day, open }) {
   return html`<section class="card hero run">
     <button class="hero-tap" onClick=${open} aria-label=${`Abrir ${d.titulo}`}>
       <span class="hero-kind">${KIND[d.sub]}</span>
-      <span class="display hero-num">${num(run?.km ?? d.km)}<small>km</small></span>
+      <span class="display hero-num">${tracked(num(run?.km ?? d.km))}<small>km</small></span>
       <span class="hero-title">${shortTitle(d)}</span>
       ${run ? html`<${RunStats} run=${run} />`
         : html`<${Profile} blocks=${d.perfil} /><span class="hero-foot"><span>Unos ${minutes(d)} min</span><span>${d.pasos.length > 1 ? `${d.pasos.length} partes` : d.pasos[0]?.r + ' por km'}</span></span>`}
     </button>
-    ${run ? html`<p class="from-watch"><${Check} on cls="ink" />Llegó de tu Garmin</p>`
+    ${run ? html`<p class="from-watch"><${Check} on cls="ink" />Llegó de ${m.source}</p>`
       : !future && html`<${DoneButton} on=${done} label="Marcar hecho" onClick=${() => setCheck(`${day}/carrera`, !done)} />`}
   </section>`;
 }
@@ -154,24 +162,32 @@ function GymSheet({ m, day, onClose }) {
 }
 
 function RingsCard({ m, day }) {
+  // Weeks before the plan have nothing to compare with: just what was run.
+  if (monday(day) < monday(m.plan.dias[0].f)) {
+    const n = m.weekOf(day).filter((f) => m.realRun(f)).length;
+    return html`<section class="card rings-card"><header><h2>${monday(day) === monday(m.today) ? 'Esta semana' : `Semana del ${dayMonth(monday(day))}`}</h2><p class="muted">Antes del plan</p></header>
+      <p class="display tile-num">${num(m.realKm(day))}<small>km</small></p><p class="muted">${n} ${n === 1 ? 'día' : 'días'} con carrera</p></section>`;
+  }
   const r = m.rings(day), n = m.weekNumber(day);
   const pct = ([a, b]) => (b ? a / b : 0);
-  const rows = [['Correr', 'run', `${num(r.km[0])}`, `${num(r.km[1])} km`], ['Fuerza', 'gym', r.strength[0], r.strength[1]], ['Comidas', 'food', r.meals[0], r.meals[1]]];
-  return html`<section class="card rings-card"><header><h2>${monday(day) === monday(m.today) ? 'Esta semana' : `Semana ${n}`}</h2><p class="muted">${n > 0 ? `${n} de 30` : 'Arranque'}</p></header>
-    <div class="rings-row"><${Rings} label=${rows.map((x) => `${x[0]} ${x[2]} de ${x[3]}`).join(', ')} values=${[[pct(r.km), 'run'], [pct(r.strength), 'gym'], [pct(r.meals), 'food']]} />
+  const rows = [['Correr', 'run', `${num(r.km[0])}`, `${num(r.km[1])} km`], ['Fuerza', 'gym', r.strength[0], r.strength[1]], m.plan.comida && ['Comidas', 'food', r.meals[0], r.meals[1]]].filter(Boolean);
+  const values = [[pct(r.km), 'run'], [pct(r.strength), 'gym'], ...(m.plan.comida ? [[pct(r.meals), 'food']] : [])];
+  return html`<section class="card rings-card"><header><h2>${monday(day) === monday(m.today) ? 'Esta semana' : `Semana ${n}`}</h2><p class="muted">${n <= 0 ? 'Arranque' : m.weeks ? `${n} de ${m.weeks}` : ''}</p></header>
+    <div class="rings-row"><${Rings} label=${rows.map((x) => `${x[0]} ${x[2]} de ${x[3]}`).join(', ')} values=${values} />
       <dl>${rows.map(([l, c, a, b]) => html`<div><dt><i class="key ${c}"></i>${l}</dt><dd class="display">${a}<small>/${b}</small></dd></div>`)}</dl></div>
   </section>`;
 }
 
 function Tiles({ m, go }) {
   const menu = m.menu(m.today), next = menu?.meals.find((x) => !x.done);
-  const left = between(m.today, m.race.f), vo2 = m.garmin?.vo2 ?? [];
+  const left = m.race && between(m.today, m.race.f), vo2 = m.garmin?.vo2 ?? [];
   const weeks = Array.from({ length: 6 }, (_, i) => add(monday(m.today), (i - 5) * 7)).map((f) => m.realKm(f));
+  // Three tiles would leave a hole in the grid, so without a meal plan the race goes across.
   return html`<div class="bento">
-    <button class="card tile race" onClick=${() => go('progreso')}><h2><${Icon} n="flag" size=${18} />Para la media</h2><p class="display tile-num">${left}<small>${left === 1 ? 'día' : 'días'}</small></p><p class="muted">${dayMonth(m.race.f)}</p></button>
-    <button class="card tile" onClick=${() => go('comida')}><h2><${Icon} n="food" size=${18} cls="food" />${next ? next.n : 'Comidas'}</h2>
+    ${m.race && html`<button class="card tile race ${m.plan.comida ? '' : 'wide'}" onClick=${() => go('progreso')}><h2><${Icon} n="flag" size=${18} />Para ${m.goalName}</h2><p class="display tile-num">${left}<small>${left === 1 ? 'día' : 'días'}</small></p><p class="muted">${dayMonth(m.race.f)}</p></button>`}
+    ${m.plan.comida && html`<button class="card tile" onClick=${() => go('comida')}><h2><${Icon} n="food" size=${18} cls="food" />${next ? next.n : 'Comidas'}</h2>
       <p class="tile-text">${next ? next.plato || cap(next.que) : menu ? 'Listo por hoy' : 'Empieza el domingo'}</p>
-      ${menu && html`<p class="muted">${menu.meals.filter((x) => x.done).length} de ${menu.meals.length} hoy</p>`}</button>
+      ${menu && html`<p class="muted">${menu.meals.filter((x) => x.done).length} de ${menu.meals.length} hoy</p>`}</button>`}
     <button class="card tile" onClick=${() => go('progreso')}><h2><${Icon} n="road" size=${18} cls="run" />Kilómetros</h2><p class="display tile-num">${num(weeks.at(-1))}<small>km</small></p>
       <${MiniBars} values=${weeks} /></button>
     <button class="card tile" onClick=${() => go('progreso')}><h2><${Icon} n="heart" size=${18} cls="run" />VO2 máx</h2><p class="display tile-num">${vo2.length ? num(vo2.at(-1).v) : '–'}</p>
@@ -182,21 +198,28 @@ function Tiles({ m, go }) {
 export function Today({ m, state, day, setDay, go }) {
   const [open, setOpen] = useState(false);
   const [calendar, setCalendar] = useState(false);
+  const [account, setAccount] = useState(false);
   const d = m.days.get(day);
   const gap = between(m.today, day);
   const title = { '-1': 'Ayer', 0: 'Hoy', 1: 'Mañana' }[gap] 
     ?? (day.slice(0, 7) === m.today.slice(0, 7) ? cap(`${WEEKDAYS[weekday(day)]} ${+day.slice(8)}`) : cap(`${WEEKDAYS[weekday(day)].slice(0, 3)} ${dayMonth(day)}`));
-  const phase = m.phase(m.weekNumber(day));
+  const phase = monday(day) < monday(m.plan.dias[0].f) ? null : m.phase(m.weekNumber(day));
   const strip = useMemo(() => html`<${WeekStrip} m=${m} day=${day} setDay=${setDay} />`, [m, day]);
   return html`
     <header class="top"><h1 aria-label=${`${title}, ${longDate(day)}`}>${title}</h1>
-      <div class="top-actions">${gap !== 0 && html`<button class="pill" aria-label="Volver a hoy" onClick=${() => setDay(null)}>Hoy</button>`}
-        <button class="pill icon" aria-label="Abrir calendario" aria-haspopup="dialog" onClick=${() => setCalendar(true)}><${Icon} n="calendar" size=${22} /></button></div></header>
+      <div class="top-actions">${gap === 0 ? html`<${Logo} small />`
+        : html`<button class="pill" aria-label="Volver a hoy" onClick=${() => setDay(null)}>Hoy</button>`}
+        <button class="pill icon" aria-label="Abrir calendario" aria-haspopup="dialog" onClick=${() => setCalendar(true)}><${Icon} n="calendar" size=${22} /></button>
+        ${ACCOUNT_BUTTON && !state.demo && html`<button class="pill icon" aria-label="Tu cuenta" aria-haspopup="dialog" onClick=${() => setAccount(true)}><${Icon} n="user" size=${22} /></button>`}</div></header>
     ${strip}
     <${Hero} key=${day} m=${m} day=${day} open=${() => setOpen(true)} />
+    ${!d && m.realRun(day)?.v?.length > 1 && html`<section class="card"><${Laps} run=${m.realRun(day)} /></section>`}
+    ${day === m.today && html`<${Health} salud=${state.salud} vo2=${m.garmin?.vo2 ?? []} today=${m.today} />`}
+    ${day === m.today && state.salud && d?.t !== 'carrera' && !m.realRun(day) && html`<${Calm} />`}
     <${RingsCard} m=${m} day=${day} />
     <${Tiles} m=${m} go=${go} />
-    <section class="card phase"><h2>Fase: ${phase.nombre}</h2><p class="muted">${phase.texto}</p></section>
+    ${phase && html`<section class="card phase"><h2>Fase: ${phase.nombre}</h2><p class="muted">${phase.texto}</p></section>`}
     ${open && d && html`<${d.t === 'carrera' ? RunSheet : GymSheet} m=${m} day=${day} onClose=${() => setOpen(false)} />`}
-    ${calendar && html`<${Calendar} m=${m} day=${day} setDay=${setDay} onClose=${() => setCalendar(false)} />`}`;
+    ${calendar && html`<${Calendar} m=${m} day=${day} setDay=${setDay} onClose=${() => setCalendar(false)} />`}
+    ${account && html`<${Account} m=${m} state=${state} onClose=${() => setAccount(false)} />`}`;
 }

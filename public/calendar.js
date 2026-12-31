@@ -1,4 +1,4 @@
-// The whole plan as a scrolling calendar. Tap a day and the app moves there.
+// Past runs and the whole plan as a scrolling calendar. Tap a day and the app moves there.
 import { html, useLayoutEffect, useRef } from './preact.js';
 import { add, cap, longDate, monday, monthName, num, weekday, WEEKDAYS } from './data.js';
 import { Ring } from './charts.js';
@@ -19,12 +19,18 @@ export function months(from, to) {
 
 function Day({ f, m, day, onPick }) {
   const d = m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
-  const race = f === m.race.f;
-  const what = race ? 'media maratón' : d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : 'descanso';
+  const race = f === m.race?.f;
+  const what = race ? (m.goal === '21K' ? 'media maratón' : m.goal) : d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : 'descanso';
   return html`<button class="cal-day ${f === day ? 'sel' : ''} ${f === m.today ? 'today' : ''} ${race ? 'race' : ''}" aria-pressed=${f === day}
     aria-label=${`${longDate(f)}, ${what}${p === 1 ? ', hecho' : ''}`} onClick=${() => onPick(f)}>
     <span class="day-ring">${d || extra ? html`<${Ring} value=${p} cls=${extra || d.t === 'carrera' ? 'run' : 'gym'} />` : null}<b>${+f.slice(8)}</b></span>
   </button>`;
+}
+
+/** "38,9 km · 7 carreras" for a month with runs, '' otherwise. */
+function total(m, id) {
+  const runs = m.runs.filter((r) => r.f.startsWith(id));
+  return runs.length ? `${num(runs.reduce((s, r) => s + r.km, 0))} km · ${runs.length} ${runs.length === 1 ? 'carrera' : 'carreras'}` : '';
 }
 
 export function Calendar({ m, day, setDay, onClose }) {
@@ -38,8 +44,8 @@ export function Calendar({ m, day, setDay, onClose }) {
     const pick = (f) => { setDay(f); close(); };
     return html`<div class="cal" ref=${box}>
       <div class="cal-week" aria-hidden="true">${WEEKDAYS.map((n) => html`<span>${n[0].toUpperCase()}</span>`)}</div>
-      ${months(m.plan.dias[0].f, m.plan.dias.at(-1).f).map(({ id, weeks }) => html`<section key=${id} data-month=${id}>
-        <h3>${cap(monthName(id))} <span class="muted">${id.slice(0, 4)}</span></h3>
+      ${months(m.first, m.plan.dias.at(-1).f).map(({ id, weeks }) => html`<section key=${id} data-month=${id}>
+        <h3>${cap(monthName(id))} <span class="muted">${id.slice(0, 4)}</span><small class="muted">${total(m, id)}</small></h3>
         <div class="cal-grid">${weeks.flat().map((f) => (f ? html`<${Day} f=${f} m=${m} day=${day} onPick=${pick} />` : html`<i></i>`))}</div>
       </section>`)}
     </div>

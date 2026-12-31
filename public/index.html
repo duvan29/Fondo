@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>2600</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Mi plan para la media maratón">
+<meta name="description" content="Mi plan de entrenamiento">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,6 +22,25 @@
 </head>
 <body>
 <div class="edge" aria-hidden="true"></div>
+<!-- Loading screen. It is here, not in app.js, so it paints before any script runs. -->
+<div id="splash" class="splash" role="img" aria-label="Cargando 2600">
+  <svg class="logo" viewBox="-54 0 532 250" fill="none" aria-hidden="true">
+    <g transform="skewX(-12)">
+      <path stroke="currentColor" stroke-width="36" d="M18 67.5V50Q18 18 50 18Q82 18 82 50V85Q82 107.5 72 125L18 200V232H100"/>
+      <path transform="translate(110 0)" stroke="currentColor" stroke-width="36" d="M82 67.5V50Q82 18 50 18Q18 18 18 50V200Q18 232 50 232Q82 232 82 200V144.5Q82 112.5 50 112.5H18"/>
+      <g transform="translate(220 0)">
+        <path class="bed" d="M64 24A40 40 0 0 1 104 64V186A40 40 0 0 1 24 186V64A40 40 0 0 1 64 24Z" stroke-width="48"/>
+        <path class="lane paint" pathLength="1" d="M64 24A40 40 0 0 1 104 64V186A40 40 0 0 1 24 186V64A40 40 0 0 1 64 24Z" stroke-width="48"/>
+        <path class="lane-line" d="M64 24A40 40 0 0 1 104 64V186A40 40 0 0 1 24 186V64A40 40 0 0 1 64 24Z" stroke-width="10"/>
+      </g>
+      <g transform="translate(358 0)">
+        <path class="bed" d="M64 24A40 40 0 0 1 104 64V186A40 40 0 0 1 24 186V64A40 40 0 0 1 64 24Z" stroke-width="48"/>
+        <path class="lane paint" pathLength="1" d="M64 24A40 40 0 0 1 104 64V186A40 40 0 0 1 24 186V64A40 40 0 0 1 64 24Z" stroke-width="48"/>
+        <path class="lane-line" d="M64 24A40 40 0 0 1 104 64V186A40 40 0 0 1 24 186V64A40 40 0 0 1 64 24Z" stroke-width="10"/>
+      </g>
+    </g>
+  </svg>
+</div>
 <div id="app"><noscript>2600 necesita JavaScript.</noscript></div>
 <script type="module" src="app.js"></script>
 </body>

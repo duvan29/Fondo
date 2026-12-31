@@ -1,6 +1,6 @@
 // Caches the shell so the app opens without signal. The plan and the checks live in localStorage (store.js).
-const CACHE = '2600-10';
-const SHELL = ['/', '/styles.css', '/display.woff2', '/text.woff2', '/preact.js', '/app.js', '/store.js', '/data.js', '/charts.js', '/shape.js', '/icons.js', '/sheet.js', '/calendar.js', '/today.js', '/food.js', '/progress.js', '/manifest.webmanifest', '/icons/180.png', '/icons/192.png'];
+const CACHE = '2600-20';
+const SHELL = ['/', '/styles.css', '/display.woff2', '/text.woff2', '/preact.js', '/app.js', '/logo.js', '/store.js', '/data.js', '/charts.js', '/shape.js', '/icons.js', '/sheet.js', '/calendar.js', '/today.js', '/health.js', '/calm.js', '/food.js', '/progress.js', '/setup.js', '/account.js', '/pin.js', '/files.js', '/manifest.webmanifest', '/icons/180.png', '/icons/192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -21,6 +21,6 @@ async function shell(request, key) {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/coach')) return;
   e.respondWith(shell(e.request, e.request.mode === 'navigate' ? '/' : url.pathname));
 });
