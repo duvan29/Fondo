@@ -18,10 +18,10 @@ export function months(from, to) {
 }
 
 function Day({ f, m, day, onPick }) {
-  const d = m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
+  const gone = m.movedTo(f), d = gone ? undefined : m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
   const two = d?.t === 'fuerza' && m.realRun(f);
   const race = f === m.race?.f;
-  const what = race ? (m.goal === '21K' ? 'media maratón' : m.goal) : d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : 'descanso';
+  const what = race ? (m.goal === '21K' ? 'media maratón' : m.goal) : d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : gone ? `carrera pasada al ${longDate(gone)}` : 'descanso';
   return html`<button class="cal-day ${f === day ? 'sel' : ''} ${f === m.today ? 'today' : ''} ${race ? 'race' : ''}" aria-pressed=${f === day}
     aria-label=${`${longDate(f)}, ${what}${p === 1 ? ', hecho' : ''}${two ? `, y carrera de ${num(two.km)} km` : ''}`} onClick=${() => onPick(f)}>
     <span class="day-ring">${two ? html`<${SplitRing} run=${1} gym=${p} />` : d || extra ? html`<${Ring} value=${p} cls=${extra || d.t === 'carrera' ? 'run' : 'gym'} />` : null}<b>${+f.slice(8)}</b></span>

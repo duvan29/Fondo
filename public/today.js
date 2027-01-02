@@ -9,6 +9,8 @@ import { Logo, tracked } from './logo.js';
 import { Account, ACCOUNT_BUTTON } from './account.js';
 import { Health } from './health.js';
 import { Calm } from './calm.js';
+import { moveFor } from './moves.js';
+import { MoveSheet, Thumb } from './move-sheet.js';
 
 export const Check = ({ on, cls = '' }) => html`<span class="check ${cls} ${on ? 'on' : ''}" aria-hidden="true">
   <svg viewBox="0 0 24 24"><path d="M6.500 12.500l3.800 3.800 7.700-8.300" pathLength="1" /></svg></span>`;
@@ -32,9 +34,9 @@ function WeekStrip({ m, day, setDay }) {
   return html`<div class="strip" ref=${box}>
     ${Array.from({ length: count }, (_, w) => html`<div class="week" key=${w}>
       ${WEEKDAYS.map((name, i) => {
-        const f = add(first, w * 7 + i), d = m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
+        const f = add(first, w * 7 + i), gone = m.movedTo(f), d = gone ? undefined : m.days.get(f), extra = !d && m.realRun(f), p = extra ? 1 : m.progress(f);
         const two = d?.t === 'fuerza' && m.realRun(f);
-        const what = d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : 'descanso';
+        const what = d ? (d.t === 'carrera' ? `${num(d.km)} km` : 'fuerza') : extra ? `${num(extra.km)} km` : gone ? `carrera pasada al ${longDate(gone)}` : 'descanso';
         return html`<button class="day ${f === day ? 'sel' : ''} ${f === m.today ? 'today' : ''}" aria-pressed=${f === day}
           aria-label=${`${longDate(f)}, ${what}${p === 1 ? ', hecho' : ''}${two ? `, y carrera de ${num(two.km)} km` : ''}`} onClick=${() => setDay(f)}>
           <span>${name[0].toUpperCase()}</span>
@@ -56,7 +58,9 @@ function DoneButton({ on, label, onClick }) {
 
 function Hero({ m, day, open }) {
   const d = m.days.get(day);
-  const run = m.runFor(day);
+  const run = m.runFor(day), gone = m.movedTo(day);
+  if (gone) return html`<section class="card"><h2>${num(d.km)} km, ${KIND[d.sub].toLowerCase()}</h2>
+    <p class="muted">La hiciste el ${WEEKDAYS[weekday(gone)]} ${+gone.slice(8)}.</p></section>`;
   // Un día de descanso donde se corrió lo de otro día: basta la tarjeta de esa carrera
   if (!d && !run && m.realRun(day)) return null;
   if (!d && run) return html`<section class="card hero run">
@@ -189,16 +193,20 @@ function RunSheet({ m, day, onClose }) {
 }
 
 function GymSheet({ m, day, onClose }) {
-  const d = m.days.get(day);
+  const d = m.days.get(day), [open, setOpen] = useState(null), late = day > m.today;
+  const idOf = (i) => `${day}/fuerza/${i}`, flip = (i) => setCheck(idOf(i), !m.val(idOf(i)));
+  const moves = useMemo(() => d.ej.map((e) => moveFor(e.n)), [d]);
   return html`<${Sheet} title="Fuerza" sub=${`${cap(d.titulo)}, ${longDate(day)}`} onClose=${onClose}>
     <ul class="list moves">${d.ej.map((e, i) => {
-      const id = `${day}/fuerza/${i}`, on = !!m.val(id);
-      return html`<li><button class="row" role="checkbox" aria-checked=${on} disabled=${day > m.today} onClick=${() => setCheck(id, !on)}>
-        <${Check} on=${on} cls="gym" /><span class="row-main"><b>${e.n}</b><span class="muted">${e.c}</span></span>
-        <span class="sets display">${e.s ? html`${e.s}<small>x</small>` : ''}${e.r}</span></button></li>`;
+      const on = !!m.val(idOf(i)), move = moves[i];
+      const text = html`<span class="row-main"><b>${e.n}</b><span class="muted"><span class="move-sets">${e.s ? `${e.s} × ` : ''}${e.r}</span>${e.c ? ` · ${e.c}` : ''}</span></span>`;
+      return html`<li class="move ${on ? 'done' : ''}">
+        ${move ? html`<button class="row" aria-label=${`Ver ${e.n}`} onClick=${() => setOpen(i)}><${Thumb} move=${move} busy=${open !== null} />${text}</button>` : html`<div class="row">${text}</div>`}
+        <button class="move-check" role="checkbox" aria-checked=${on} aria-label=${e.n} disabled=${late} onClick=${() => flip(i)}><${Check} on=${on} cls="gym" /></button></li>`;
     })}</ul>
-    ${day <= m.today && html`<${Feedback} m=${m} day=${day} />`}
-  </${Sheet}>`;
+    ${!late && html`<${Feedback} m=${m} day=${day} />`}
+  </${Sheet}>
+  ${open !== null && html`<${MoveSheet} e=${d.ej[open]} move=${moves[open]} on=${!!m.val(idOf(open))} onToggle=${late ? null : () => flip(open)} onClose=${() => setOpen(null)} />`}`;
 }
 
 function RingsCard({ m, day }) {

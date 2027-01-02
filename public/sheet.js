@@ -29,7 +29,11 @@ export function Sheet({ title, sub, cls = '', onClose, children }) {
     d.showModal();
     document.documentElement.classList.add('locked');
     enter();
-    return () => { document.documentElement.classList.remove('locked'); if (d.open) d.close(); };
+    return () => {
+      if (d.open) d.close();
+      // A sheet can sit on top of another: the page stays locked until the last one leaves.
+      if (!document.querySelector('dialog[open]')) document.documentElement.classList.remove('locked');
+    };
   }, []);
 
   const move = (y) => {
